@@ -95,6 +95,7 @@ What the script sets up:
 | Security updates | unattended-upgrades daily |
 | Nightly reboot | 04:00 — clears any memory leaks / stuck pages |
 | SSH | for remote admin with your admin user; with an SSH key: key-only login and sudo without password |
+| Tailscale | installed + auto-updated; join once with `sudo tailscale up --hostname=entrance-kiosk --accept-dns=false`, then disable key expiry in the admin console |
 | Diagnostics | `tools/kiosk-watch.sh` logs HDMI hotplug/display state and network drops (for a screen that goes black) |
 
 ## SSH access

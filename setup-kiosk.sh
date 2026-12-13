@@ -114,6 +114,27 @@ APT::Periodic::Unattended-Upgrade "1";
 EOF
 echo "0 4 * * * root /sbin/shutdown -r now" > /etc/cron.d/kiosk-reboot
 
+echo "==> Tailscale (remote access from anywhere)"
+# Installed and kept up to date here; joining the tailnet is one manual step (see below).
+# DNS is left alone (--accept-dns=false) so the kiosk URL resolves via the local network.
+if ! command -v tailscale >/dev/null; then
+  . /etc/os-release
+  curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.noarmor.gpg" \
+    -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+  curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.tailscale-keyring.list" \
+    -o /etc/apt/sources.list.d/tailscale.list
+  $APT update
+  $APT install -y tailscale
+fi
+systemctl enable tailscaled >/dev/null
+if [[ -d /run/systemd/system ]] && tailscale status >/dev/null 2>&1; then
+  tailscale set --auto-update >/dev/null 2>&1 || true
+  echo "    Tailscale connected: $(tailscale ip -4 2>/dev/null)"
+else
+  echo "    Not joined yet. Over SSH run:  sudo tailscale up --hostname=$(hostname) --accept-dns=false"
+  echo "    open the link it prints, then:  sudo tailscale set --auto-update"
+fi
+
 echo "==> SSH access"
 # Admin = the user created in the Debian installer (first normal user, UID 1000).
 ADMIN_USER="$(getent passwd 1000 | cut -d: -f1 || true)"
