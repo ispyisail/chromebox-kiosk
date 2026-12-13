@@ -70,7 +70,7 @@ $entry = @"
 set default=0
 set timeout=5
 menuentry 'AUTO-INSTALL entrance kiosk (ERASES internal disk)' {
-    linux  /install.amd/vmlinuz auto=true priority=critical preseed/file=/cdrom/preseed.cfg locale=en_NZ.UTF-8 keymap=us hostname=$Hostname domain= --- quiet
+    linux  /install.amd/vmlinuz auto=true priority=critical preseed/file=/cdrom/preseed.cfg locale=en_NZ.UTF-8 keymap=us hostname=$Hostname domain= modprobe.blacklist=iwlwifi netcfg/link_wait_timeout=20 --- quiet
     initrd /install.amd/initrd.gz
 }
 "@

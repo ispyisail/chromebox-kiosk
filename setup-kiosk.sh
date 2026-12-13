@@ -85,6 +85,26 @@ if [[ -f /etc/default/grub ]] && ! grep -q consoleblank=0 /etc/default/grub; the
   update-grub
 fi
 
+echo "==> Wi-Fi and Bluetooth permanently off (wired Ethernet only)"
+# 'install ... /bin/false' stops the drivers loading even as a dependency of something else.
+cat > /etc/modprobe.d/kiosk-no-wireless.conf <<EOF
+blacklist iwlwifi
+blacklist iwlmvm
+blacklist cfg80211
+blacklist mac80211
+blacklist btusb
+blacklist bluetooth
+install iwlwifi /bin/false
+install cfg80211 /bin/false
+install btusb /bin/false
+install bluetooth /bin/false
+EOF
+for svc in wpa_supplicant bluetooth; do
+  systemctl disable "$svc" >/dev/null 2>&1 || true
+  systemctl mask "$svc" >/dev/null 2>&1 || true
+done
+command -v update-initramfs >/dev/null && update-initramfs -u
+
 echo "==> Automatic security updates + nightly reboot at 04:00"
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<EOF
 APT::Periodic::Update-Package-Lists "1";

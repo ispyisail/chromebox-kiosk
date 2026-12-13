@@ -84,6 +84,7 @@ What the script sets up:
 | `cage` + Chromium | single full-screen browser, no desktop, restarts if it crashes |
 | Waits for server | up to ~2 min at boot so you don't get an error page |
 | No sleep / no blanking | suspend masked, console blanking off |
+| Wired only | Wi-Fi and Bluetooth drivers blocked permanently; needs Ethernet |
 | Security updates | unattended-upgrades daily |
 | Nightly reboot | 04:00 — clears any memory leaks / stuck pages |
 | SSH | for remote admin with your admin user |
