@@ -50,8 +50,15 @@ After step 3 the keyboard and screen can go. On your Windows PC:
    It asks for the admin password, then adds an auto-install entry to the stick's boot menu.
 4. Plug the stick and **Ethernet** into the Chromebox and power on. It boots the stick by
    itself, wipes the internal SSD, installs Debian, and runs the kiosk setup. That takes 15–30 min.
-5. It **powers off** when done. Remove the stick and power on. The TV page appears.
-   SSH in with `ssh kioskadmin@entrance-kiosk.local`. The setup log is at `/root/setup-kiosk.log`.
+5. It **powers off** when done. Remove the stick and power on. The first boot runs the kiosk
+   setup (5–10 min, progress shown on screen; needs Ethernet with internet), then reboots by
+   itself into the TV page. If the setup fails it retries every minute and on every boot.
+   SSH in with `ssh -i ~/.ssh/id_claude_kiosk kioskadmin@<kiosk-ip>`. The setup log is at
+   `/root/setup-kiosk.log`.
+
+Notes: the installer uses wired Ethernet only (Wi-Fi is disabled during the install and
+permanently afterwards). `admin` is a reserved name in Debian 13, so the default user is
+`kioskadmin`. `.local` names don't cross VLANs: use the IP (give the box a DHCP reservation).
 
 If it doesn't power off within about 45 minutes, connect a screen to see where it stopped.
 After that, use 4B.
@@ -87,7 +94,8 @@ What the script sets up:
 | Wired only | Wi-Fi and Bluetooth drivers blocked permanently; needs Ethernet |
 | Security updates | unattended-upgrades daily |
 | Nightly reboot | 04:00 — clears any memory leaks / stuck pages |
-| SSH | for remote admin with your admin user |
+| SSH | for remote admin with your admin user; with an SSH key: key-only login and sudo without password |
+| Diagnostics | `tools/kiosk-watch.sh` logs HDMI hotplug/display state and network drops (for a screen that goes black) |
 
 ## SSH access
 The script sets this up automatically:

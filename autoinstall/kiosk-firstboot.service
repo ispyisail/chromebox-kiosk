@@ -1,0 +1,22 @@
+# Runs setup-kiosk.sh once, on the first real boot after the unattended install.
+# The installer only copies files and enables this unit: running the setup inside the
+# installer's chroot proved unreliable (no systemd, output swallowed by in-target).
+# On success it disables itself and reboots into the kiosk; on failure it retries
+# every minute (and again on the next boot). Progress: /root/setup-kiosk.log
+[Unit]
+Description=One-time kiosk setup (first boot)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/root/setup-kiosk.sh
+
+[Service]
+Type=oneshot
+TimeoutStartSec=0
+Restart=on-failure
+RestartSec=60
+ExecStart=/bin/bash -o pipefail -c 'bash /root/setup-kiosk.sh "$(cat /root/kiosk-url)" 2>&1 | tee -a /root/setup-kiosk.log > /dev/console'
+ExecStartPost=/bin/systemctl disable kiosk-firstboot.service
+ExecStartPost=/bin/systemctl --no-block reboot
+
+[Install]
+WantedBy=multi-user.target

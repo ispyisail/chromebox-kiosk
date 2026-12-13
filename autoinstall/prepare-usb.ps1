@@ -11,7 +11,7 @@ param(
     [Parameter(Mandatory)] [string] $Url,            # page the TV shows
     [string] $AdminUser = "kioskadmin",   # "admin" is reserved by Debian 13
     [string] $Hostname  = "entrance-kiosk",
-    [string] $KeyFile   = "$env:USERPROFILE\.ssh\id_ed25519.pub"   # optional SSH public key
+    [string[]] $KeyFile = @("$env:USERPROFILE\.ssh\id_ed25519.pub", "$env:USERPROFILE\.ssh\id_claude_kiosk.pub")   # SSH public keys; those that exist are added
 )
 $ErrorActionPreference = "Stop"
 $here  = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -53,12 +53,15 @@ Write-Lf "$Drive\preseed.cfg" $preseed
 New-Item -ItemType Directory -Force "$Drive\kiosk" | Out-Null
 Write-Lf "$Drive\kiosk\setup-kiosk.sh" (Get-Content "$here\..\setup-kiosk.sh" -Raw)
 Write-Lf "$Drive\kiosk\url" "$Url`n"
-if (Test-Path $KeyFile) {
-    Write-Lf "$Drive\kiosk\authorized_keys" (Get-Content $KeyFile -Raw)
-    Write-Host "SSH key added: $KeyFile (password SSH logins will be disabled)"
+# Runs setup-kiosk.sh on the first real boot (the installer only copies files).
+Write-Lf "$Drive\kiosk\kiosk-firstboot.service" (Get-Content "$here\kiosk-firstboot.service" -Raw)
+$keys = @($KeyFile | Where-Object { Test-Path $_ })
+if ($keys) {
+    Write-Lf "$Drive\kiosk\authorized_keys" ((($keys | ForEach-Object { (Get-Content $_ -Raw).Trim() }) -join "`n") + "`n")
+    Write-Host "SSH keys added: $($keys -join ', ') (password SSH logins will be disabled)"
 } else {
     Remove-Item "$Drive\kiosk\authorized_keys" -ErrorAction SilentlyContinue
-    Write-Host "No SSH key at $KeyFile - password SSH logins will stay on."
+    Write-Host "No SSH key found - password SSH logins will stay on."
 }
 
 # --- boot menu: auto-install entry first, 5 s timeout --------------------------
@@ -86,5 +89,6 @@ Write-Lf $grub ($out -join "`n")
 
 Write-Host ""
 Write-Host "USB ready. Plug it + Ethernet into the Chromebox and power on."
-Write-Host "It installs (~15-30 min) and POWERS OFF when finished. Remove the stick, power on."
+Write-Host "It installs (~15-30 min) and POWERS OFF. Remove the stick and power on: the first boot"
+Write-Host "runs the kiosk setup (~5-10 min, progress on screen), then reboots into the kiosk."
 Write-Host "Then:  ssh $AdminUser@$Hostname.local"

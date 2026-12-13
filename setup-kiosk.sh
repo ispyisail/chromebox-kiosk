@@ -14,8 +14,10 @@ fi
 
 echo "==> Installing packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends \
+# On first boot apt-daily may hold the dpkg lock: wait for it rather than fail.
+APT="apt-get -o DPkg::Lock::Timeout=600"
+$APT update
+$APT install -y --no-install-recommends \
   cage chromium fonts-dejavu-core curl ca-certificates \
   openssh-server unattended-upgrades dbus-user-session cron \
   sudo avahi-daemon
@@ -133,6 +135,18 @@ mkdir -p /etc/ssh/sshd_config.d
   fi
 } > /etc/ssh/sshd_config.d/kiosk.conf
 mkdir -p /run/sshd && sshd -t
+# Key-only SSH: let the admin use sudo without a password, so remote admin works even if
+# the password is lost. (Without a key, sudo keeps asking for the password.)
+if [[ -n "$ADMIN_USER" && -s "/home/$ADMIN_USER/.ssh/authorized_keys" ]]; then
+  echo "$ADMIN_USER ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/kiosk-admin.tmp
+  chmod 440 /etc/sudoers.d/kiosk-admin.tmp
+  if visudo -cf /etc/sudoers.d/kiosk-admin.tmp >/dev/null; then
+    mv /etc/sudoers.d/kiosk-admin.tmp "/etc/sudoers.d/$ADMIN_USER"
+    echo "    sudo without password for $ADMIN_USER (SSH key login only)" >&2
+  else
+    rm -f /etc/sudoers.d/kiosk-admin.tmp
+  fi
+fi
 systemctl enable ssh avahi-daemon >/dev/null
 # During the automated Debian install this runs in a chroot with no systemd: skip live restarts.
 if [[ -d /run/systemd/system ]]; then
@@ -143,5 +157,5 @@ fi
 echo
 echo "SSH:  ssh ${ADMIN_USER:-<admin>}@$(hostname).local   or   ssh ${ADMIN_USER:-<admin>}@$(hostname -I | awk '{print $1}')"
 echo "Done. Reboot to start the kiosk:  reboot"
-echo "Change URL later: echo 'http://...' > /etc/kiosk/url && reboot"
+echo "Change URL later: echo 'http://...' | sudo tee /etc/kiosk/url && sudo reboot"
 echo "Get a console: Ctrl+Alt+F2 (log in as your admin user)"
