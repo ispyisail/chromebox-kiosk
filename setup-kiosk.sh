@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Turn a fresh minimal Debian install into a full-screen browser kiosk.
+# Usage (as root):  bash setup-kiosk.sh "http://<server>:<port>/tv"
+# Re-run any time to change the URL, or just edit /etc/kiosk/url and reboot.
+set -euo pipefail
+
+URL="${1:-}"
+KIOSK_USER="kiosk"
+
+if [[ $EUID -ne 0 ]]; then echo "Run as root (su - , then bash setup-kiosk.sh URL)"; exit 1; fi
+if [[ -z "$URL" && ! -f /etc/kiosk/url ]]; then
+  echo "Usage: bash setup-kiosk.sh \"http://<server>:<port>/tv\""; exit 1
+fi
+
+echo "==> Installing packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+  cage chromium fonts-dejavu-core curl ca-certificates \
+  openssh-server unattended-upgrades dbus-user-session cron \
+  sudo avahi-daemon
+
+echo "==> Kiosk URL"
+mkdir -p /etc/kiosk
+[[ -n "$URL" ]] && echo "$URL" > /etc/kiosk/url
+echo "    $(cat /etc/kiosk/url)"
+
+echo "==> Kiosk user (no password, auto-login on tty1 only)"
+id "$KIOSK_USER" &>/dev/null || useradd -m -s /bin/bash -G video,render,input,audio "$KIOSK_USER"
+passwd -d "$KIOSK_USER" >/dev/null   # no password; SSH still refuses empty passwords
+
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf <<EOF
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin $KIOSK_USER --noclear %I \$TERM
+EOF
+
+echo "==> Kiosk launcher"
+cat > /usr/local/bin/kiosk-run <<'EOF'
+#!/usr/bin/env bash
+# Starts Chromium full-screen inside the cage compositor; restarts it if it ever exits.
+URL="$(cat /etc/kiosk/url)"
+while true; do
+  # Wait (up to ~2 min) for the server so the screen doesn't boot to an error page.
+  for i in $(seq 1 60); do curl -skf -o /dev/null --max-time 3 "$URL" && break; sleep 2; done
+  rm -rf "$HOME/.config/chromium/Singleton"*
+  # Normal (not incognito) profile so logins/cookies survive reboots; mark the last
+  # session as clean so Chromium never shows a "Restore pages?" prompt.
+  P="$HOME/.config/chromium/Default/Preferences"
+  [ -f "$P" ] && sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$P"
+  cage -s -- chromium \
+    --kiosk --no-first-run --noerrdialogs --password-store=basic \
+    --disable-session-crashed-bubble --disable-infobars \
+    --disable-translate --disable-features=Translate,TranslateUI \
+    --disable-pinch --overscroll-history-navigation=0 \
+    --check-for-update-interval=31536000 \
+    --autoplay-policy=no-user-gesture-required \
+    --ozone-platform=wayland \
+    "$URL"
+  sleep 3
+done
+EOF
+chmod 755 /usr/local/bin/kiosk-run
+
+cat > "/home/$KIOSK_USER/.bash_profile" <<'EOF'
+# Launch the kiosk only on the physical console (tty1), never over SSH.
+if [[ "$(tty)" == "/dev/tty1" ]]; then exec /usr/local/bin/kiosk-run; fi
+EOF
+chown "$KIOSK_USER:$KIOSK_USER" "/home/$KIOSK_USER/.bash_profile"
+
+echo "==> Never sleep, never blank"
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null
+mkdir -p /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/kiosk.conf <<EOF
+[Login]
+HandlePowerKey=poweroff
+HandleSuspendKey=ignore
+HandleLidSwitch=ignore
+IdleAction=ignore
+EOF
+if [[ -f /etc/default/grub ]] && ! grep -q consoleblank=0 /etc/default/grub; then
+  sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 consoleblank=0"/' /etc/default/grub
+  sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' /etc/default/grub
+  update-grub
+fi
+
+echo "==> Automatic security updates + nightly reboot at 04:00"
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<EOF
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+echo "0 4 * * * root /sbin/shutdown -r now" > /etc/cron.d/kiosk-reboot
+
+echo "==> SSH access"
+# Admin = the user created in the Debian installer (first normal user, UID 1000).
+ADMIN_USER="$(getent passwd 1000 | cut -d: -f1 || true)"
+if [[ -n "$ADMIN_USER" ]]; then
+  usermod -aG sudo "$ADMIN_USER"
+  echo "    admin user: $ADMIN_USER (added to sudo)"
+fi
+mkdir -p /etc/ssh/sshd_config.d
+{
+  echo "PermitRootLogin no"
+  echo "DenyUsers $KIOSK_USER"
+  echo "PermitEmptyPasswords no"
+  # Once an SSH key is installed for the admin, switch password logins off.
+  if [[ -n "$ADMIN_USER" && -s "/home/$ADMIN_USER/.ssh/authorized_keys" ]]; then
+    echo "PasswordAuthentication no"
+    echo "    SSH key found: password logins disabled" >&2
+  else
+    echo "    No SSH key yet: password logins allowed (see README to add a key)" >&2
+  fi
+} > /etc/ssh/sshd_config.d/kiosk.conf
+mkdir -p /run/sshd && sshd -t
+systemctl enable ssh avahi-daemon >/dev/null
+# During the automated Debian install this runs in a chroot with no systemd: skip live restarts.
+if [[ -d /run/systemd/system ]]; then
+  systemctl daemon-reload
+  systemctl restart ssh
+fi
+
+echo
+echo "SSH:  ssh ${ADMIN_USER:-<admin>}@$(hostname).local   or   ssh ${ADMIN_USER:-<admin>}@$(hostname -I | awk '{print $1}')"
+echo "Done. Reboot to start the kiosk:  reboot"
+echo "Change URL later: echo 'http://...' > /etc/kiosk/url && reboot"
+echo "Get a console: Ctrl+Alt+F2 (log in as your admin user)"
