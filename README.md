@@ -51,7 +51,7 @@ After step 3 the keyboard and screen can go. On your Windows PC:
 4. Plug the stick and **Ethernet** into the Chromebox and power on. It boots the stick by
    itself, wipes the internal SSD, installs Debian, and runs the kiosk setup. That takes 15–30 min.
 5. It **powers off** when done. Remove the stick and power on. The TV page appears.
-   SSH in with `ssh admin@entrance-kiosk.local`. The setup log is at `/root/setup-kiosk.log`.
+   SSH in with `ssh kioskadmin@entrance-kiosk.local`. The setup log is at `/root/setup-kiosk.log`.
 
 If it doesn't power off within about 45 minutes, connect a screen to see where it stopped.
 After that, use 4B.
@@ -62,14 +62,14 @@ After that, use 4B.
 2. Boot the Chromebox with the stick in (Esc at boot for the boot menu if needed).
 3. Install with these choices:
    - Hostname: e.g. `entrance-kiosk`
-   - Set a root password and create your **admin user** (this is what you'll SSH in with)
+   - Set a root password and create your **admin user** (not `admin`, which Debian reserves; e.g. `kioskadmin`) (this is what you'll SSH in with)
    - Use entire disk
    - **Software selection: untick everything except "SSH server" and "standard system utilities"**
      (no desktop environment)
 4. Reboot, remove the stick, log in as root (or `su -`).
 
 ## 5. Run the kiosk setup
-Copy `setup-kiosk.sh` onto the box (USB stick, or `scp setup-kiosk.sh admin@entrance-kiosk:`), then:
+Copy `setup-kiosk.sh` onto the box (USB stick, or `scp setup-kiosk.sh kioskadmin@entrance-kiosk:`), then:
 ```
 su -
 bash /home/<admin>/setup-kiosk.sh "http://<game-maker-server>:<port>/tv"
@@ -112,8 +112,8 @@ Useful remote commands:
 | `journalctl -b -u getty@tty1` | browser/kiosk logs |
 
 ## Day-to-day
-- **Change the URL:** `ssh admin@entrance-kiosk`, then `su -c "echo 'http://...' > /etc/kiosk/url && reboot"`
-- **Local console:** Ctrl+Alt+F2, log in as admin. Ctrl+Alt+F1 back to the kiosk.
+- **Change the URL:** `ssh kioskadmin@entrance-kiosk.local`, then `echo 'http://...' | sudo tee /etc/kiosk/url && sudo reboot`
+- **Local console:** Ctrl+Alt+F2, log in as kioskadmin. Ctrl+Alt+F1 back to the kiosk.
 - **Show a specific round:** use `/tv/<round_id>` as the URL.
 
 ## Tips

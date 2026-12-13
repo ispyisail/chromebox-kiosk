@@ -9,7 +9,7 @@
 param(
     [Parameter(Mandatory)] [string] $Drive,          # USB stick drive letter, e.g. E:
     [Parameter(Mandatory)] [string] $Url,            # page the TV shows
-    [string] $AdminUser = "admin",
+    [string] $AdminUser = "kioskadmin",   # "admin" is reserved by Debian 13
     [string] $Hostname  = "entrance-kiosk",
     [string] $KeyFile   = "$env:USERPROFILE\.ssh\id_ed25519.pub"   # optional SSH public key
 )
