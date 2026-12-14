@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Turn a fresh minimal Debian install into a full-screen browser kiosk.
-# Usage (as root):  bash setup-kiosk.sh "http://<server>:<port>/tv"
+# Usage (as root):  bash setup-kiosk.sh "http://<server>:<port>/<page>"
 # Re-run any time to change the URL, or just edit /etc/kiosk/url and reboot.
 set -euo pipefail
 
@@ -9,7 +9,7 @@ KIOSK_USER="kiosk"
 
 if [[ $EUID -ne 0 ]]; then echo "Run as root (su - , then bash setup-kiosk.sh URL)"; exit 1; fi
 if [[ -z "$URL" && ! -f /etc/kiosk/url ]]; then
-  echo "Usage: bash setup-kiosk.sh \"http://<server>:<port>/tv\""; exit 1
+  echo "Usage: bash setup-kiosk.sh \"http://<server>:<port>/<page>\""; exit 1
 fi
 
 echo "==> Installing packages"
